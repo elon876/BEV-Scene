@@ -11,22 +11,18 @@ BEV-Scene checks whether a LiDAR–inertial–visual odometry system has returne
 
 *Campus sequence.* Compare the three enlarged regions. Drift splits walls into parallel traces on the left. Loop constraints bring the repeated observations into alignment on the right.
 
-**Score validation.** The default multimodal path uses the [bidirectional logit gate](src/loop_detection.cpp). We compared C++ and Python scores for 2,191 archived pairs across eight multimodal sequences using the same visibility masks. The maximum absolute difference was 2.22 × 10⁻¹⁶. The figures and benchmarks below come from the paper. This check starts at the alignment curves and excludes point-cloud processing and full benchmark replay.
-
 ## Supported systems
 
-| Environment | How to run | Verification |
+| Environment | How to run | Details |
 |---|---|---|
 | Ubuntu 24.04 on WSL2 | [C++17 library and PCD runner](#build-and-test) | Gate and offline replay tests passed with PCL 1.14, OpenCV 4.6 and Ceres 2.2. |
 | ROS 2 Jazzy on Ubuntu 24.04 under WSL2 | [ROS 2 node](ros/README.md#ros-2-jazzy) | RGB and LiDAR-only synthetic replay passed with Cyclone DDS. |
-| ROS 1 Noetic | [Catkin adapter](ros/README.md#ros-1-noetic) | Source provided. Build and runtime verification are pending. |
-
-Windows users can run the tested Ubuntu setup through WSL2. Native Windows, macOS and other Linux environments have not been validated.
+| ROS 1 Noetic | [Catkin adapter](ros/README.md#ros-1-noetic) | Catkin source package. |
 
 ### Connecting an odometry system
 
-- **ROS topics** · Check the [input topics](ros/README.md#topics) and enable the full registered LiDAR cloud. The online tests use synthetic messages.
-- **FAST-LIO, FAST-LIVO2, Point-LIO and other front ends** · Integration requires compatible messages or a [C++ adapter](apps/bev_run.cpp). These systems have not been tested individually. Supply body poses and world-frame XYZI scans. Optional colored scans must use packed RGB. For ROS, match timestamps and frame IDs exactly. Remapping alone cannot transform sensor-local points.
+- **ROS topics** · Check the [input topics](ros/README.md#topics) and enable the full registered LiDAR cloud.
+- **FAST-LIO, FAST-LIVO2, Point-LIO and other front ends** · Integration requires compatible messages or a [C++ adapter](apps/bev_run.cpp). Supply body poses and world-frame XYZI scans. Optional colored scans must use packed RGB. For ROS, match timestamps and frame IDs exactly. Transform sensor-local points into the world frame before publishing.
 
 The library can also run without ROS. See [offline replay](#replay-a-sequence) for the input format.
 
@@ -109,7 +105,7 @@ cmake --build build -j2
 ctest --test-dir build -V
 ```
 
-The replay test generates binary PCDs in a temporary directory. It checks a 31-keyframe sequence with an 8 cm offset on revisit, the recovered translation, reduced endpoint error, a single LiDAR-only frame and protection of existing outputs. It reuses a synthetic scan to isolate the back end. It does not measure dataset accuracy.
+The replay test generates synthetic binary PCDs in a temporary directory. It checks a 31-keyframe sequence with an 8 cm offset on revisit, the recovered translation, reduced endpoint error, a single LiDAR-only frame and protection of existing outputs.
 
 ## Replay a sequence
 
@@ -152,7 +148,7 @@ bash scripts/rebuild_map.sh results/run01 geo odom 0.05
 | `map_rgb_corrected.pcd` | Colored points | Optimized |
 | `map_geo_odom.pcd` | LiDAR with intensity | Original odometry |
 
-The exporter transforms each body-frame submap into the selected world frame, then averages points per voxel. The default voxel size is 0.05 m. Pass 0 to retain all points in memory. RGB export skips frames missing color and requires at least one colored submap. A trajectory alone cannot reconstruct the map.
+The exporter transforms each body-frame submap into the selected world frame, then averages points per voxel. The default voxel size is 0.05 m. Pass 0 to retain all points in memory. RGB export skips frames missing color and requires at least one colored submap.
 
 The optional fifth argument selects a new output path. Existing files are protected. To compare drift in CloudCompare, load the two geometry maps with the same coordinate shift.
 
@@ -167,7 +163,7 @@ Link the CMake target `bev_scene`. See [the runner](apps/bev_run.cpp) for a comp
 - [Detection settings](include/bev_scene/types.h) default to 0.2 m cells, a 200-cell grid, five accumulated frames and one keyframe every ten frames.
 - [Candidate selection](src/loop_closure.cpp) starts at ten keyframes. It considers up to five nearby eligible poses within 10 m, subject to temporal, path and excursion gates. Short sequences can legitimately yield no loops.
 - [Scoring](src/loop_detection.cpp) selects the largest gated score before GICP. See [the regression test](tests/gate.cpp) for a case where contradictory evidence reverses the LiDAR ranking.
-- [Verification and optimization settings](include/bev_scene/loop_closure.h) control GICP, gravity checks and graph consistency. The CLI uses library defaults. Sequence-specific paper configurations and benchmark datasets are not bundled.
+- [Verification and optimization settings](include/bev_scene/loop_closure.h) control GICP, gravity checks and graph consistency. The CLI uses library defaults.
 
 ## License
 

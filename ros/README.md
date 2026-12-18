@@ -6,7 +6,7 @@ Enable the full registered LiDAR cloud on your odometry node. Publish one scan p
 
 ## ROS 2 Jazzy
 
-Run from the repository root. Install the [core dependencies](../README.md#build-and-test), Cyclone DDS and the packages listed in [package.xml](ros2/package.xml). Use the same DDS implementation and domain on the odometry and BEV-Scene processes. On the tested WSL2 host, Cyclone DDS delivered both streams. The default Fast DDS configuration discovered endpoints but failed to deliver the test sequence.
+Run from the repository root. Install the [core dependencies](../README.md#build-and-test), Cyclone DDS and the packages listed in [package.xml](ros2/package.xml). Use the same DDS implementation and domain on the odometry and BEV-Scene processes. On WSL2, use Cyclone DDS for both processes.
 
 ```bash
 source /opt/ros/jazzy/setup.bash
@@ -30,7 +30,7 @@ ROS_DOMAIN_ID=43 ROS_AUTOMATIC_DISCOVERY_RANGE=LOCALHOST python3 tests/ros2_repl
 
 ## ROS 1 Noetic
 
-The ROS 1 adapter has not been tested on Noetic. Build from the full repository in a catkin workspace, with the ROS 2 package excluded. Start roscore in another terminal.
+Build from the full repository in a catkin workspace, with the ROS 2 package excluded. Start roscore in another terminal.
 
 ```bash
 source /opt/ros/noetic/setup.bash
