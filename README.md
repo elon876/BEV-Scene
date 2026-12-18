@@ -171,6 +171,4 @@ Link the CMake target `bev_scene`. See [the runner](apps/bev_run.cpp) for a comp
 
 ## License
 
-Existing third-party licenses still apply. The paper figures are excluded from the software license.
-
-Non-commercial use only. See [LICENSE](LICENSE).
+BEV-Scene is licensed under the [PolyForm Noncommercial License 1.0.0](LICENSE). Third-party materials retain their original terms. Paper figures are excluded.
