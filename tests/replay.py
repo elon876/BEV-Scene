@@ -33,6 +33,27 @@ def fixture(root):
     (root / "single.txt").write_text("0 0 0 0 0 0 0 1 scan.pcd -\n")
 
 
+def check_maps(binary, root):
+    def export(kind, poses, resolution):
+        out = root / f"{kind}-{poses}.pcd"
+        cmd = [binary, "--loop-dir", root / "out", "--cloud", kind, "--poses", poses,
+               "--resolution", str(resolution), "--ascii", "--out", out]
+        subprocess.run(cmd, check=True)
+        assert subprocess.run(cmd).returncode != 0
+        header, data = out.read_text().split("DATA ascii\n")
+        assert ("rgb" if kind == "rgb" else "intensity") in header
+        return data.splitlines()
+
+    raw = export("geo", "odom", 0)
+    fixed = export("geo", "corrected", 0)
+    assert len(raw) == len(fixed) == 31 * 3000
+    def gap(points):
+        return abs(float(points[-3000].split()[0]) - float(points[0].split()[0]))
+    assert abs(gap(raw) - 0.08) < 1e-4
+    assert gap(fixed) < gap(raw)
+    assert 0 < len(export("rgb", "corrected", 0.05)) < len(raw)
+
+
 def run(binary, root):
     fixture(root)
     cmd = [binary, root / "frames.txt", root / "out", "--keyframes"]
@@ -46,6 +67,8 @@ def run(binary, root):
         assert len(values) == 8 and values[0] == i and all(map(math.isfinite, values))
     assert 0.05 < float(loops[0].split()[7]) < 0.11, loops
     assert abs(float(trajectory[-1].split()[1])) < 0.08, trajectory[-1]
+    if len(sys.argv) > 2:
+        check_maps(sys.argv[2], root)
     sentinel = root / "out/keyframes/keep"
     sentinel.write_text("keep")
     assert subprocess.run(cmd).returncode != 0 and sentinel.read_text() == "keep"

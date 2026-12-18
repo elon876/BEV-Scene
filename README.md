@@ -3,7 +3,7 @@
 **BEV-Scene: Reliability-Aware Polar BEV Loop Closure Measurement for LiDAR-Inertial-Visual Odometry**<br>
 *Measurement* · Accepted 18 December 2026
 
-[Supported systems](#supported-systems) · [ROS quick start](ros/README.md) · [C++ example](apps/bev_run.cpp) · [Paper results](#results)
+[Supported systems](#supported-systems) · [ROS quick start](ros/README.md) · [C++ example](apps/bev_run.cpp) · [Rebuild a map](#rebuild-a-map) · [Paper results](#results)
 
 BEV-Scene checks whether a LiDAR–inertial–visual odometry system has returned to a previously mapped place. It tests a candidate in bird’s-eye view (BEV) before spending time on 3D registration. The pipeline requires no trained model.
 
@@ -135,6 +135,30 @@ Choose a fresh output directory for each run. Failed runs can leave partial file
 | loops.csv | Accepted pairs, score, inlier ratio, RMSE and correction |
 | trajectory_corrected.txt | Per-frame TUM trajectory, t tx ty tz qx qy qz qw |
 | keyframes/ | Compressed submaps in each keyframe body frame |
+
+## Rebuild a map
+
+After the offline runner exits or the ROS node shuts down cleanly, use the run directory containing `keyframes.csv` and `keyframes/`. For ROS, use the output path printed at startup. The [script](scripts/rebuild_map.sh) builds the [PCD exporter](apps/export_map.cpp) on demand using the [build dependencies](#build-and-test). Run it from the repository root.
+
+```bash
+bash scripts/rebuild_map.sh results/run01
+bash scripts/rebuild_map.sh results/run01 rgb corrected 0.05
+bash scripts/rebuild_map.sh results/run01 geo odom 0.05
+```
+
+| Output in the run directory | Points | Poses |
+|---|---|---|
+| `map_geo_corrected.pcd` | LiDAR with intensity | Optimized |
+| `map_rgb_corrected.pcd` | Colored points | Optimized |
+| `map_geo_odom.pcd` | LiDAR with intensity | Original odometry |
+
+The exporter transforms each body-frame submap into the selected world frame, then averages points per voxel. The default voxel size is 0.05 m. Pass 0 to retain all points in memory. RGB export skips frames missing color and requires at least one colored submap. A trajectory alone cannot reconstruct the map.
+
+The optional fifth argument selects a new output path. Existing files are protected. To compare drift in CloudCompare, load the two geometry maps with the same coordinate shift.
+
+```bash
+bash scripts/rebuild_map.sh results/run01 geo corrected 0.02 results/fine.pcd
+```
 
 ## Integration and scoring
 

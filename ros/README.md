@@ -76,3 +76,5 @@ All required headers must have **identical timestamps** and the configured world
 | best_effort | false | ROS 2 input QoS only |
 
 Start the subscriber before replay. Allow the final path update before shutting down. Ctrl+C drains pending backend jobs and saves files. Events processed during shutdown are available in loops.csv. The node does not broadcast TF.
+
+After shutdown, [rebuild a global map](../README.md#rebuild-a-map) from the saved output directory.
