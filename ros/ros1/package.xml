@@ -1,0 +1,18 @@
+<package format="3">
+  <name>bev_scene_ros1</name>
+  <version>0.1.0</version>
+  <description>BEV-Scene online loop closure adapter</description>
+  <maintainer email="maintainers@example.invalid">BEV-Scene maintainers</maintainer>
+  <license>LicenseRef-BEV-Scene-NonCommercial-1.0</license>
+  <buildtool_depend>catkin</buildtool_depend>
+  <depend>roscpp</depend>
+  <depend>sensor_msgs</depend>
+  <depend>geometry_msgs</depend>
+  <depend>nav_msgs</depend>
+  <depend>std_msgs</depend>
+  <depend>pcl_conversions</depend>
+  <depend>libpcl-all-dev</depend>
+  <depend>libopencv-dev</depend>
+  <depend>libceres-dev</depend>
+  <export><build_type>catkin</build_type></export>
+</package>

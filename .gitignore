@@ -1,0 +1,14 @@
+/build*/
+/results/
+/data/
+*.pcd
+*.bag
+*.db3
+*.mcap
+__pycache__/
+.vscode/
+.idea/
+/install/
+/log/
+/bev_results/
+/devel/
