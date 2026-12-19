@@ -97,7 +97,12 @@ private:
     EIGEN_MAKE_ALIGNED_OPERATOR_NEW
     double t;
     SE3 odom;
+    int keyframe;
+    size_t geo_count, rgb_count;
   };
+  using FrameList = std::vector<FrameRecord, Eigen::aligned_allocator<FrameRecord>>;
+  FrameList snapshotFrames();
+  std::vector<TrajPose, Eigen::aligned_allocator<TrajPose>> correctFrames(const FrameList& frames);
   struct RecentFrame {
     EIGEN_MAKE_ALIGNED_OPERATOR_NEW
     SE3 odom;
@@ -123,7 +128,7 @@ private:
     Eigen::Vector3d gravity;
     PointCloudXYZI::Ptr det_body;
     std::shared_ptr<BevDescriptor> descriptor;
-    PointCloudXYZRGB::Ptr viz_body;   // downsampled submap for globalMap()
+    std::vector<PointCloudXYZRGB::Ptr> viz_frames;
   };
 
   void enqueueKeyframe(double t, const SE3& odom);   // odometry thread, frame_mtx_ held

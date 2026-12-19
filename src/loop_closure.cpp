@@ -81,7 +81,7 @@ void LoopClosureModule::processColorFrame(const FramePose& state, const PointClo
   PointCloudXYZRGB::Ptr rgb(color_cloud ? new PointCloudXYZRGB(*color_cloud) : new PointCloudXYZRGB());
 
   std::lock_guard<std::mutex> lock(frame_mtx_);
-  frames_.push_back({timestamp, odom});
+  frames_.push_back({timestamp, odom, next_keyframe_id_, geo->size(), rgb->size()});
   last_odom_ = odom;
   last_t_ = timestamp;
   if (state.gravity.norm() > 1e-3) last_gravity_ = state.gravity.normalized();
@@ -151,25 +151,31 @@ void LoopClosureModule::processJob(Job& job)
   if (!job.det_world->empty()) kf.descriptor->generateFromLidar(job.det_world);
   if (config_.use_visual_features && !job.det_rgb_world->empty()) kf.descriptor->processColoredPointCloud(job.det_rgb_world);
 
-  PointCloudXYZRGB::Ptr rgb_body = concat<PointTypeRGB>(job.rgb_world, &to_body);
-  PointCloudXYZI::Ptr geo_body = concat<PointType>(job.geo_world, &to_body);
   if (params_.save_keyframes) {
     char name[32];
     std::snprintf(name, sizeof(name), "%06d", kf.id);
     const std::string base = out_dir_ + "keyframes/" + name;
-    if (!rgb_body->empty()) pcl::io::savePCDFileBinaryCompressed(base + "_rgb.pcd", *rgb_body);
-    if (!geo_body->empty()) pcl::io::savePCDFileBinaryCompressed(base + "_geo.pcd", *geo_body);
+    auto rgb = concat<PointTypeRGB>(job.rgb_world, &to_body);
+    auto geo = concat<PointType>(job.geo_world, &to_body);
+    if (!rgb->empty()) pcl::io::savePCDFileBinaryCompressed(base + "_rgb.pcd", *rgb);
+    if (!geo->empty()) pcl::io::savePCDFileBinaryCompressed(base + "_geo.pcd", *geo);
   }
   if (params_.map_viz_resolution > 0) {
-    if (!rgb_body->empty()) {
-      kf.viz_body = voxelDownsample(*rgb_body, params_.map_viz_resolution);
-    } else {
-      kf.viz_body.reset(new PointCloudXYZRGB());
-      for (const auto& p : voxelDownsample(*geo_body, params_.map_viz_resolution)->points) {
-        PointTypeRGB q;
-        q.x = p.x; q.y = p.y; q.z = p.z;
-        q.r = q.g = q.b = static_cast<uint8_t>(std::min(255.f, std::max(0.f, p.intensity)));
-        kf.viz_body->push_back(q);
+    for (size_t i = 0; i < job.geo_world.size(); ++i) {
+      auto rgb = job.rgb_world[i];
+      if (!rgb->empty()) {
+        kf.viz_frames.push_back(voxelDownsample(*rgb, params_.map_viz_resolution));
+      } else {
+        auto geo = voxelDownsample(*job.geo_world[i], params_.map_viz_resolution);
+        PointCloudXYZRGB::Ptr gray(new PointCloudXYZRGB);
+        gray->reserve(geo->size());
+        for (const auto& p : geo->points) {
+          PointTypeRGB q;
+          q.x = p.x; q.y = p.y; q.z = p.z;
+          q.r = q.g = q.b = static_cast<uint8_t>(std::clamp(p.intensity, 0.f, 255.f));
+          gray->push_back(q);
+        }
+        kf.viz_frames.push_back(gray);
       }
     }
   }
@@ -417,8 +423,15 @@ void LoopClosureModule::updateEstimates()
 void LoopClosureModule::rebuildGlobalMap()
 {
   VoxelHashFilter<PointTypeRGB> filter(params_.map_viz_resolution);
+  const auto frames = snapshotFrames();
+  const auto poses = correctFrames(frames);
+  size_t i = 0;
   for (const auto& kf : keyframes_) {
-    if (kf.viz_body && !kf.viz_body->empty()) filter.add(*transformCloud(*kf.viz_body, estimates_[kf.id].corrected));
+    for (const auto& scan : kf.viz_frames) {
+      const auto correction = poses[i].corrected_pose * frames[i].odom.inverse();
+      filter.add(*transformCloud(*scan, correction));
+      ++i;
+    }
   }
   PointCloudXYZRGB::Ptr map = filter.result();
   std::lock_guard<std::mutex> lock(state_mtx_);
@@ -451,7 +464,7 @@ void LoopClosureModule::writeOutputs()
   const auto kfs = keyframes();
   {
     std::ofstream f(out_dir_ + "keyframes.csv");
-    f << "# id t odom(tx ty tz qx qy qz qw) corrected(tx ty tz qx qy qz qw)\n" << std::fixed << std::setprecision(9);
+    f << "# id t odom(tx ty tz qx qy qz qw) corrected(tx ty tz qx qy qz qw)\n" << std::fixed << std::setprecision(12);
     for (const auto& k : kfs) {
       f << k.id << " " << k.t << " ";
       writePose(f, k.odom);
@@ -471,11 +484,21 @@ void LoopClosureModule::writeOutputs()
         << l.correction_dz << " " << l.correction_yaw_deg << " " << l.correction_tilt_deg << "\n";
   }
   {
+    auto frames = snapshotFrames();
+    while (!frames.empty() && frames.back().keyframe >= static_cast<int>(kfs.size())) frames.pop_back();
+    const auto poses = correctFrames(frames);
     std::ofstream f(out_dir_ + "trajectory_corrected.txt");
-    f << std::fixed << std::setprecision(6);
-    for (const auto& p : trajectoryPoses()) {
-      f << p.timestamp << " ";
-      writePose(f, p.corrected_pose);
+    std::ofstream index(out_dir_ + "frames.csv");
+    index << "# keyframe_id t geo_count rgb_count tx ty tz qx qy qz qw\n";
+    index << std::fixed << std::setprecision(12);
+    f << std::fixed << std::setprecision(12);
+    for (size_t i = 0; i < frames.size(); ++i) {
+      const auto& frame = frames[i];
+      index << frame.keyframe << " " << frame.t << " " << frame.geo_count << " " << frame.rgb_count << " ";
+      writePose(index, frame.odom);
+      index << "\n";
+      f << frame.t << " ";
+      writePose(f, poses[i].corrected_pose);
       f << "\n";
     }
   }
@@ -508,11 +531,18 @@ PointCloudXYZRGB::Ptr LoopClosureModule::globalMap() const
 std::vector<TrajPose, Eigen::aligned_allocator<TrajPose>>
 LoopClosureModule::trajectoryPoses()
 {
-  std::vector<FrameRecord, Eigen::aligned_allocator<FrameRecord>> frames;
-  {
-    std::lock_guard<std::mutex> lock(frame_mtx_);
-    frames = frames_;
-  }
+  return correctFrames(snapshotFrames());
+}
+
+LoopClosureModule::FrameList LoopClosureModule::snapshotFrames()
+{
+  std::lock_guard<std::mutex> lock(frame_mtx_);
+  return frames_;
+}
+
+std::vector<TrajPose, Eigen::aligned_allocator<TrajPose>>
+LoopClosureModule::correctFrames(const FrameList& frames)
+{
   const auto kfs = keyframes();
   std::vector<TrajPose, Eigen::aligned_allocator<TrajPose>> out;
   out.reserve(frames.size());

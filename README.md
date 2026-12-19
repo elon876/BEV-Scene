@@ -1,8 +1,12 @@
 # BEV-Scene
 
+## Paper
+
+The paper is currently in production at *Measurement*.
+
 ![Trajectories and loop closures for NCLT, Campus and Basement1](docs/figures/loop-closures.gif)
 
-[View animation](https://raw.githubusercontent.com/elon876/BEV-Scene/main/docs/figures/loop-closures.gif) · [Gallery](#gallery) · [ROS setup](ros/README.md) · [Build](#build-and-test) · [Replay](#replay-a-sequence) · [Rebuild a map](#rebuild-a-map) · [C++](apps/bev_run.cpp) · [Paper](#paper)
+[View animation](https://raw.githubusercontent.com/elon876/BEV-Scene/main/docs/figures/loop-closures.gif) · [Gallery](#gallery) · [ROS setup](ros/README.md) · [Build](#build-and-test) · [Replay](#replay-a-sequence) · [Rebuild a map](#rebuild-a-map) · [C++](apps/bev_run.cpp)
 
 Training-free loop closure for LiDAR–inertial–visual odometry. BEV-Scene compares bird’s-eye views of a place, checks the alignment in 3D and uses accepted revisits to correct the trajectory and rebuild the map.
 
@@ -71,7 +75,7 @@ cmake --build build -j2
 ctest --test-dir build -V
 ```
 
-The replay test generates synthetic binary PCDs in a temporary directory. It checks a 31-keyframe sequence with an 8 cm offset on revisit, the recovered translation, reduced endpoint error, a single LiDAR-only frame and protection of existing outputs.
+The replay test generates synthetic binary PCDs in a temporary directory. It checks a 31-keyframe sequence with an 8 cm offset on revisit, the recovered translation, reduced endpoint error, a single LiDAR-only frame and protection of existing outputs. A second test checks all 105 frames across 11 keyframes, including missing RGB scans and a partial final submap.
 
 ## Replay a sequence
 
@@ -89,10 +93,11 @@ Each non-comment line contains ten whitespace-separated fields. Use strictly inc
 
 PCD paths are relative to the manifest and cannot contain whitespace. Use float32 fields x y z intensity for LiDAR and x y z rgb (packed PCL RGB) for color. A dash omits the color cloud. Supply finite points. Append `--keyframes` for one keyframe per row and no multi-frame accumulation. The 30-frame separation and 200-frame cooldown then count input keyframes.
 
-Choose a fresh output directory for each run. Failed runs can leave partial files. The two CSV files are whitespace-delimited with commented headers.
+Choose a fresh output directory for each run. Failed runs can leave partial files. The CSV files are whitespace-delimited with commented headers.
 
 | Output | Content |
 |---|---|
+| frames.csv | Frame boundaries, timestamps, original poses and LiDAR/RGB point counts |
 | keyframes.csv | Raw and corrected keyframe poses |
 | loops.csv | Accepted pairs, score, inlier ratio, RMSE and correction |
 | trajectory_corrected.txt | Per-frame TUM trajectory, t tx ty tz qx qy qz qw |
@@ -100,7 +105,7 @@ Choose a fresh output directory for each run. Failed runs can leave partial file
 
 ## Rebuild a map
 
-After the offline runner exits or the ROS node shuts down cleanly, use the run directory containing `keyframes.csv` and `keyframes/`. For ROS, use the output path printed at startup. The [script](scripts/rebuild_map.sh) builds the [PCD exporter](apps/export_map.cpp) on demand using the [build dependencies](#build-and-test). Run it from the repository root.
+After offline replay or a clean ROS shutdown, keep `frames.csv`, `trajectory_corrected.txt`, `keyframes.csv` and `keyframes/` together. For ROS, use the output path printed at startup. The [script](scripts/rebuild_map.sh) builds the [PCD exporter](apps/export_map.cpp) on demand using the [build dependencies](#build-and-test). Run it from the repository root.
 
 ```bash
 bash scripts/rebuild_map.sh results/run01
@@ -114,7 +119,11 @@ bash scripts/rebuild_map.sh results/run01 geo odom 0.05
 | `map_rgb_corrected.pcd` | Colored points | Optimized |
 | `map_geo_odom.pcd` | LiDAR with intensity | Original odometry |
 
-The exporter transforms each body-frame submap into the selected world frame, then averages points per voxel. The default voxel size is 0.05 m. Pass 0 to retain all points in memory. RGB export skips frames missing color and requires at least one colored submap.
+**Full-frame reconstruction is the default.** Each compressed submap stores consecutive scans in acquisition order. The exporter uses the point counts in `frames.csv` to recover each scan, then applies the matching pose from `trajectory_corrected.txt` before voxel averaging. Intermediate poses interpolate the neighboring keyframe corrections. The C++ map preview uses the same per-frame corrections.
+
+Use `keyframe` instead of `corrected` to apply a single rigid correction per submap. Older runs without `frames.csv` use that mode automatically with a warning. Replay the original scans to generate the frame index for those runs.
+
+The default voxel size is 0.05 m. Pass 0 to retain all points in memory. RGB export skips frames missing color and requires at least one colored submap.
 
 The optional fifth argument selects a new output path. Existing files are protected. To compare drift in CloudCompare, load the two geometry maps with the same coordinate shift.
 
@@ -128,7 +137,7 @@ bash scripts/rebuild_map.sh results/run01 geo corrected 0.02 results/fine.pcd
 
 1. **Retrieve candidates.** Combine recent scans in a polar grid and compare ring signatures with nearby historical keyframes.
 2. **Check the heading.** Shift sectors around each ring. The bidirectional gate rewards geometry and color that agree on a heading and reduces confidence when they conflict.
-3. **Correct the map.** GICP estimates the relative pose. Ceres optimizes the trajectory using accepted constraints, then the map exporter places each submap at its corrected pose.
+3. **Correct the map.** GICP estimates the relative pose. Ceres optimizes the trajectory using accepted constraints, then the map exporter places each scan at its corrected pose.
 
 ### Scoring modes
 
@@ -151,13 +160,6 @@ Link the CMake target `bev_scene`. See [the runner](apps/bev_run.cpp) for a comp
 - [Candidate selection](src/loop_closure.cpp) starts at ten keyframes. It considers up to five nearby eligible poses within 10 m, subject to temporal, path and excursion gates. Short sequences can legitimately yield no loops.
 - [Scoring](src/loop_detection.cpp) selects the largest gated score before GICP. See [the regression test](tests/gate.cpp) for a case where contradictory evidence reverses the LiDAR ranking.
 - [Verification and optimization settings](include/bev_scene/loop_closure.h) control GICP, gravity checks and graph consistency. The CLI uses library defaults.
-
-## Paper
-
-**BEV-Scene: Reliability-Aware Polar BEV Loop Closure Measurement for LiDAR-Inertial-Visual Odometry**<br>
-*Measurement* · Accepted 18 December 2026
-
-See the paper for the evaluation protocol, benchmark comparisons and ablation studies.
 
 ## License
 

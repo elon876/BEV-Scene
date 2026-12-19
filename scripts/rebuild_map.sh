@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 if [[ $# -lt 1 || ! -f "$1/keyframes.csv" ]]; then
-  echo "Usage: bash scripts/rebuild_map.sh RUN_DIR [geo|rgb] [corrected|odom] [VOXEL_METRES] [OUT.pcd]" >&2
+  echo "Usage: bash scripts/rebuild_map.sh RUN_DIR [geo|rgb] [corrected|odom|keyframe] [VOXEL_METRES] [OUT.pcd]" >&2
   exit 2
 fi
 root=$(cd "$(dirname "$0")/.." && pwd)
