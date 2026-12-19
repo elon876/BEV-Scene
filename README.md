@@ -1,15 +1,47 @@
 # BEV-Scene
 
-**BEV-Scene: Reliability-Aware Polar BEV Loop Closure Measurement for LiDAR-Inertial-Visual Odometry**<br>
-*Measurement* · Accepted 18 December 2026
+Training-free loop closure for LiDAR–inertial–visual odometry. BEV-Scene compares bird’s-eye views of a place, checks the alignment in 3D and uses accepted revisits to correct the trajectory and rebuild the map.
 
-[Supported systems](#supported-systems) · [ROS quick start](ros/README.md) · [C++ example](apps/bev_run.cpp) · [Rebuild a map](#rebuild-a-map) · [Paper results](#results)
+[Gallery](#gallery) · [ROS setup](ros/README.md) · [Build](#build-and-test) · [Replay](#replay-a-sequence) · [Rebuild a map](#rebuild-a-map) · [C++](apps/bev_run.cpp) · [Paper](#paper)
 
-BEV-Scene checks whether a LiDAR–inertial–visual odometry system has returned to a previously mapped place. It tests a candidate in bird’s-eye view (BEV) before spending time on 3D registration. The pipeline requires no trained model.
+![Animated trajectories for NCLT, Campus and Basement1](docs/figures/routes.gif)
 
-![Campus map without loop closure on the left and with BEV-Scene on the right](docs/figures/loop_closure_comparison.png)
+The white dot marks the start. The amber marker follows each optimized route at a normalized pace. The animation traces the paths from the paper’s trajectory figure.
 
-*Campus sequence.* Compare the three enlarged regions. Drift splits walls into parallel traces on the left. Loop constraints bring the repeated observations into alignment on the right.
+## Gallery
+
+### Campus before and after loop closure
+
+![Campus map before loop closure on the left and after optimization on the right](docs/figures/loop_closure_comparison.png)
+
+Look at the three enlarged regions. On the left, drift makes the same wall appear twice. On the right, the two passes line up after loop closure. [Rebuild both maps from a run](#rebuild-a-map).
+
+### Recognizing a revisit
+
+![Query and candidate views, polar sector correspondences and alignment overlays](docs/figures/matches.png)
+
+Read each row from left to right. The first two columns show the current scan and a candidate. The colored lines connect matching sectors. In the final column, the red overlay aligns with the earlier scan in the first two rows. The third pair has a similar layout, but the walls cross after alignment, so the match is rejected.
+
+### From outdoor routes to indoor corridors
+
+![NCLT imagery and point-cloud maps from outdoor routes, a basement and a campus](docs/figures/scenes.jpg)
+
+The top row shows NCLT and MARS-LVIG scenes. The middle row shows FAST-LIVO2 scans. The bottom row follows the paths through Basement1 and Campus.
+
+### Inside a keyframe
+
+![Basement1 keyframe 12, from accumulated scans to a polar grid and ring signatures](docs/figures/feature_extraction_pipeline.png)
+
+Each ring summarizes geometry and color for retrieval. The sector map keeps the angular detail needed to rotate a candidate into alignment.
+
+## Run BEV-Scene
+
+| Starting point | Entry point | Output |
+|---|---|---|
+| Live odometry and registered clouds | [ROS 2](ros/README.md#ros-2-jazzy) or [ROS 1](ros/README.md#ros-1-noetic) | Corrected path and loop events |
+| Saved poses and PCD scans | [Offline replay](#replay-a-sequence) | Keyframes, loop pairs and a TUM trajectory |
+| A completed run | [Map reconstruction](#rebuild-a-map) | Intensity or RGB maps with original or optimized poses |
+| An existing C++ front end | [C++ example](apps/bev_run.cpp) | In-process access to poses, loops and submaps |
 
 ## Supported systems
 
@@ -25,74 +57,6 @@ BEV-Scene checks whether a LiDAR–inertial–visual odometry system has returne
 - **FAST-LIO, FAST-LIVO2, Point-LIO and other front ends** · Integration requires compatible messages or a [C++ adapter](apps/bev_run.cpp). Supply body poses and world-frame XYZI scans. Optional colored scans must use packed RGB. For ROS, match timestamps and frame IDs exactly. Transform sensor-local points into the world frame before publishing.
 
 The library can also run without ROS. See [offline replay](#replay-a-sequence) for the input format.
-
-### Scoring modes
-
-Multimodal input defaults to mode 3. Set `fusion_mode` in ROS or `LoopClosureConfig::fusion_mode` in C++. Disabling color in ROS selects mode 1 by default. A dash in the offline manifest omits the color cloud for that frame while mode 3 still evaluates structure.
-
-| Mode | Score |
-|---|---|
-| **3** | **Bidirectional logit gate** with corroboration and contradiction at a shared yaw |
-| 2 | Amplify-only baseline with separate color and height gains |
-| 1 | Raw LiDAR retrieval similarity |
-| 0 | Legacy sharpness gain |
-
-Defaults are 60 yaw samples, chrominance gain 4, headroom ratio 0.35, positive and negative evidence gains 5 and 10, and proposal threshold 0.60.
-
-## How the paper measures a loop
-
-![Paper pipeline from scan accumulation to pose graph optimization](docs/figures/system_architecture.png)
-
-1. **Retrieve nearby places.** Accumulate five scans and partition the BEV into 16 logarithmic rings with more sectors at longer ranges. Each ring contributes eight values to a rotation-invariant 128-dimensional index (0.50 KiB per keyframe).
-2. **Check the heading.** Keep a separate 608-cell map for verification. Shift sectors through 60 candidate yaw angles and compare the structural and opponent-color responses. A joint peak supports a consistent alignment.
-3. **Decide whether to register.** The paper’s gate accounts for visible overlap and conflicting evidence. GICP estimates the relative pose for the selected candidate. Ceres then optimizes the trajectory using accepted loop constraints.
-
-![Basement1 keyframe 12, from accumulated points through polar cells to ring signatures](docs/figures/feature_extraction_pipeline.png)
-
-*Basement1, keyframe 12.* Ring aggregation keeps the retrieval index small. The separate sector map preserves the angular detail needed to check a match.
-
-<details>
-<summary>Inspect two accepted revisits and one rejected look-alike</summary>
-
-![Accepted and rejected matches with corresponding trajectory proposals](docs/figures/loop_matching_comparison.png)
-
-Rows 1 and 2 show true revisits. Row 3 shows a different place with similar geometry. In the trajectories below, green marks true proposals and red marks false proposals before GICP.
-
-![Alignment responses and true proposals at a fixed false-proposal budget](docs/figures/gate_mechanism_only.png)
-
-</details>
-
-<a id="results"></a>
-
-## Paper results
-
-Protocol I compares six baselines under a shared local search policy. The 11 sequences cover 26.8 km. Each sequence has equal weight.
-
-| Method | Coverage | mAP | R@1 | Public mAP | Public R@1 |
-|---|---:|---:|---:|---:|---:|
-| **BEV-Scene** | **11/11** | **0.899** | **0.706** | **0.873** | **0.687** |
-| BEVPlace++ | 11/11 | 0.784 | 0.206 | 0.835 | 0.226 |
-| iBTC | 9/11 | 0.760 | 0.312 | 0.806 | 0.360 |
-| MinkLoc++ | 11/11 | 0.656 | 0.089 | 0.669 | 0.114 |
-| NetVLAD | 11/11 | 0.575 | 0.100 | 0.551 | 0.102 |
-| Scan Context++ | 11/11 | 0.520 | 0.092 | 0.467 | 0.106 |
-| STD | 10/11 | 0.443 | 0.116 | 0.392 | 0.139 |
-
-The public subset contains eight sequences. iBTC covered six and STD covered seven. The other methods covered all eight.
-
-![Precision–recall curves for 11 sequences and their mean](docs/figures/combined_pr_curves_all.png)
-
-### Online registration workload
-
-With the same odometry, GICP and Ceres back end across all three methods, the proposed gate reduced GICP calls by **30.7%** versus LiDAR-only and **54.3%** versus amplify-only. It also passed fewer true edges to the graph. The counts below show both sides of that trade-off.
-
-| Scorer | GICP calls | True graph edges | False graph edges |
-|---|---:|---:|---:|
-| LiDAR-only | 2,022 | 306 | 9 |
-| Amplify-Only | 3,067 | 356 | 18 |
-| **BEV-Scene** | **1,402** | 295 | **7** |
-
-The paper reports **0.271 ms per candidate** for ring-shift alignment and gating on an Intel Core i7-11700K. Descriptor generation, GICP and graph optimization are separate costs.
 
 ## Build and test
 
@@ -156,6 +120,27 @@ The optional fifth argument selects a new output path. Existing files are protec
 bash scripts/rebuild_map.sh results/run01 geo corrected 0.02 results/fine.pcd
 ```
 
+## How it works
+
+![Processing pipeline from scan accumulation to pose graph optimization](docs/figures/system_architecture.png)
+
+1. **Retrieve candidates.** Combine recent scans in a polar grid and compare ring signatures with nearby historical keyframes.
+2. **Check the heading.** Shift sectors around each ring. The bidirectional gate rewards geometry and color that agree on a heading and reduces confidence when they conflict.
+3. **Correct the map.** GICP estimates the relative pose. Ceres optimizes the trajectory using accepted constraints, then the map exporter places each submap at its corrected pose.
+
+### Scoring modes
+
+Multimodal input defaults to mode 3. Set `fusion_mode` in ROS or `LoopClosureConfig::fusion_mode` in C++. Disabling color in ROS selects mode 1 by default. A dash in the offline manifest omits the color cloud for that frame while mode 3 still evaluates structure.
+
+| Mode | Score |
+|---|---|
+| **3** | **Bidirectional logit gate** with corroboration and contradiction at a shared yaw |
+| 2 | Amplify-only baseline with separate color and height gains |
+| 1 | Raw LiDAR retrieval similarity |
+| 0 | Legacy sharpness gain |
+
+Defaults are 60 yaw samples, chrominance gain 4, headroom ratio 0.35, positive and negative evidence gains 5 and 10, and proposal threshold 0.60.
+
 ## Integration and scoring
 
 Link the CMake target `bev_scene`. See [the runner](apps/bev_run.cpp) for a complete caller. Feed `loop::LoopClosureModule::processColorFrame` from one producer, then call `stop()` to drain the worker before reading final results. The module copies each input. Allow memory for queued scans and disk space for submaps.
@@ -164,6 +149,13 @@ Link the CMake target `bev_scene`. See [the runner](apps/bev_run.cpp) for a comp
 - [Candidate selection](src/loop_closure.cpp) starts at ten keyframes. It considers up to five nearby eligible poses within 10 m, subject to temporal, path and excursion gates. Short sequences can legitimately yield no loops.
 - [Scoring](src/loop_detection.cpp) selects the largest gated score before GICP. See [the regression test](tests/gate.cpp) for a case where contradictory evidence reverses the LiDAR ranking.
 - [Verification and optimization settings](include/bev_scene/loop_closure.h) control GICP, gravity checks and graph consistency. The CLI uses library defaults.
+
+## Paper
+
+**BEV-Scene: Reliability-Aware Polar BEV Loop Closure Measurement for LiDAR-Inertial-Visual Odometry**<br>
+*Measurement* · Accepted 18 December 2026
+
+See the paper for the evaluation protocol, benchmark comparisons and ablation studies.
 
 ## License
 
