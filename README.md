@@ -1,10 +1,10 @@
 # BEV-Scene
 
+![Trajectories and loop closures for NCLT, Campus and Basement1](docs/figures/loop-closures.gif)
+
+[View animation](https://raw.githubusercontent.com/elon876/BEV-Scene/main/docs/figures/loop-closures.gif) · [Gallery](#gallery) · [ROS setup](ros/README.md) · [Build](#build-and-test) · [Replay](#replay-a-sequence) · [Rebuild a map](#rebuild-a-map) · [C++](apps/bev_run.cpp) · [Paper](#paper)
+
 Training-free loop closure for LiDAR–inertial–visual odometry. BEV-Scene compares bird’s-eye views of a place, checks the alignment in 3D and uses accepted revisits to correct the trajectory and rebuild the map.
-
-[Gallery](#gallery) · [ROS setup](ros/README.md) · [Build](#build-and-test) · [Replay](#replay-a-sequence) · [Rebuild a map](#rebuild-a-map) · [C++](apps/bev_run.cpp) · [Paper](#paper)
-
-![Trajectories and loop closures for NCLT, Campus and Basement1](docs/figures/routes.gif)
 
 Pink links connect revisits on the map. A ring highlights each new match, and the arcs below each route connect the two visits along the progress bar. The white dot marks the start and the amber dot tracks the current pose.
 
