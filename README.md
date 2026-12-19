@@ -4,9 +4,11 @@ Training-free loop closure for LiDAR–inertial–visual odometry. BEV-Scene com
 
 [Gallery](#gallery) · [ROS setup](ros/README.md) · [Build](#build-and-test) · [Replay](#replay-a-sequence) · [Rebuild a map](#rebuild-a-map) · [C++](apps/bev_run.cpp) · [Paper](#paper)
 
-![Animated trajectories for NCLT, Campus and Basement1](docs/figures/routes.gif)
+![Trajectories and loop closures for NCLT, Campus and Basement1](docs/figures/routes.gif)
 
-The white dot marks the start. The amber marker follows each optimized route at a normalized pace. The animation traces the paths from the paper’s trajectory figure.
+Pink links connect revisits on the map. A ring highlights each new match, and the arcs below each route connect the two visits along the progress bar. The white dot marks the start and the amber dot tracks the current pose.
+
+The animation follows the optimized paths and true loop links from the paper’s trajectory figure. Playback is normalized by distance along each path.
 
 ## Gallery
 
